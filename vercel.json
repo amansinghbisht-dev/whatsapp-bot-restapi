@@ -1,0 +1,9 @@
+{
+  "installCommand": "npm install && npm --prefix server install",
+  "rewrites": [
+    { "source": "/hello", "destination": "/api" },
+    { "source": "/webhook", "destination": "/api" },
+    { "source": "/test", "destination": "/api" },
+    { "source": "/api/(.*)", "destination": "/api" }
+  ]
+}
