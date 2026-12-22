@@ -8,7 +8,7 @@ app.use(express.json());
 const router = express.Router();
 
 router.get("/hello", (req, res) => {
-  sendMessage(8130183034, "Hi there");
+  sendMessage(918130183034, "Hi there");
   res.sendStatus(200);
 });
 
@@ -111,6 +111,5 @@ if (!process.env.VERCEL) {
     console.log(`listening to PORT http://localhost:${PORT}`);
   });
 }
-sendMessage(918630962837, "Hi");
 
 export default app;
