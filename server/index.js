@@ -65,6 +65,45 @@ export async function sendMessage(to, text) {
   return result;
 }
 
+app.get("/privacy", (req, res) => {
+  res.status(200).type("html").send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — DevCraft Web Studio Assistant</title>
+</head>
+<body style="max-width:700px;margin:40px auto;font-family:sans-serif;line-height:1.6;padding:0 16px;">
+  <h1>Privacy Policy</h1>
+  <p>Last updated: December 22, 2026</p>
+  <p>This WhatsApp assistant operated by DevCraft Web Studio is used for personal productivity tasks such as saving notes and reminders.</p>
+  <h2>Data Collected</h2>
+  <p>Messages, phone numbers, timestamps sent to this WhatsApp number, and standard server request logs are processed only to generate automated replies and handle requested actions.</p>
+  <h2>How Data Is Used</h2>
+  <p>Data is processed solely to operate the assistant's replies and reminders. It is not sold or shared with third parties for advertising.</p>
+  <h2 id="data-deletion">Data Deletion</h2>
+  <p>To request modification or deletion of any stored messages or personal data, email <a href="mailto:amansinghbisht.dev@gmail.com">amansinghbisht.dev@gmail.com</a> with the phone number used to message the assistant. Requests are handled promptly.</p>
+</body>
+</html>`);
+});
+
+app.get("/terms", (req, res) => {
+  res.status(200).type("html").send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terms of Service — DevCraft Web Studio Assistant</title>
+</head>
+<body style="max-width:700px;margin:40px auto;font-family:sans-serif;line-height:1.6;padding:0 16px;">
+  <h1>Terms of Service</h1>
+  <p>Last updated: December 22, 2026</p>
+  <p>This automated WhatsApp assistant is operated by DevCraft Web Studio for personal productivity use and is provided as-is.</p>
+  <p>For questions, email <a href="mailto:amansinghbisht.dev@gmail.com">amansinghbisht.dev@gmail.com</a>.</p>
+</body>
+</html>`);
+});
+
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
     console.log(`listening to PORT http://localhost:${PORT}`);
