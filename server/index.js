@@ -7,9 +7,14 @@ app.use(express.json());
 
 const router = express.Router();
 
-router.get("/hello", (req, res) => {
-  sendMessage(process.env.PHONE_NUMBER, "Hi Aman");
-  res.sendStatus(200);
+router.get("/hello", async (req, res) => {
+  try {
+    const result = await sendMessage(process.env.PHONE_NUMBER, "Hi Aman");
+    return res.status(result.ok ? 200 : result.status).json(result);
+  } catch (err) {
+    console.error("Failed in /hello:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 router.get("/webhook", (req, res) => {
