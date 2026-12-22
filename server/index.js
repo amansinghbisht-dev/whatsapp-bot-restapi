@@ -8,7 +8,7 @@ app.use(express.json());
 const router = express.Router();
 
 router.get("/hello", (req, res) => {
-  sendMessage(918630962837, "Hi there");
+  sendMessage(process.env.PHONE_NUMBER, "Hi there");
   res.sendStatus(200);
 });
 
