@@ -8,7 +8,8 @@ app.use(express.json());
 const router = express.Router();
 
 router.get("/hello", (req, res) => {
-  res.send("Hi there");
+  sendMessage(8130183034, "Hi there");
+  res.sendStatus(200);
 });
 
 router.get("/webhook", (req, res) => {
@@ -56,6 +57,7 @@ export async function sendMessage(to, text) {
       },
       body: JSON.stringify(payload),
     },
+    console.log("msg send"),
   );
 
   const result = await response.json();
@@ -109,5 +111,6 @@ if (!process.env.VERCEL) {
     console.log(`listening to PORT http://localhost:${PORT}`);
   });
 }
+sendMessage(918630962837, "Hi");
 
 export default app;
