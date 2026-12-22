@@ -69,7 +69,14 @@ export async function sendMessage(to, text) {
   if (!response.ok) {
     console.error(`HTTP error! Status: ${response.status}`, result);
   }
-  return result;
+
+  if (!response.ok) {
+    console.error(`HTTP error! Status: ${response.status}`, result);
+  } else {
+    console.log("msg accepted by Meta:", result);
+  }
+
+  return { ok: response.ok, status: response.status, data: result };
 }
 
 app.get("/privacy", (req, res) => {
