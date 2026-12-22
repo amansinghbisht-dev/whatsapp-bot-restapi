@@ -62,8 +62,8 @@ export async function sendMessage(to, text) {
       },
       body: JSON.stringify(payload),
     },
-    console.log("msg send"),
   );
+  console.log("msg send");
 
   const result = await response.json();
   if (!response.ok) {
