@@ -1,6 +1,7 @@
 import express from "express";
 import "dotenv/config";
 import { getAiReply } from "./ai.js";
+import { logMessage } from "./db.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -10,7 +11,6 @@ const router = express.Router();
 
 router.get("/hello", async (req, res) => {
   try {
-    console.log("sent");
     const result = await sendMessage(process.env.PHONE_NUMBER, "Hi Aman");
     return res.status(result.ok ? 200 : result.status).json(result);
   } catch (err) {
@@ -35,18 +35,41 @@ router.get("/webhook", (req, res) => {
 router.post("/webhook", async (req, res) => {
   // console.log(JSON.stringify(req.body, null, 2));
   const value = req.body?.entry?.[0]?.changes?.[0]?.value;
-  const message = value?.messages;
-  const text = message?.[0]?.text?.body;
-  const from = message?.[0]?.from;
+  const msg = value?.messages?.[0];
+  const wamid = msg?.id ?? null;
+  const text = msg?.text?.body;
+  const from = msg?.from;
 
   console.log("value:", value);
   console.log("text:", text);
-  if (from == process.env.PHONE_NUMBER) {
+  if (from == process.env.PHONE_NUMBER && text) {
     try {
+      const insertedId = await logMessage({
+        wamid,
+        phone: from,
+        role: "user",
+        content: text,
+      });
+      if (wamid && !insertedId) {
+        console.log("Duplicate wamid skipped:", wamid);
+        return res.sendStatus(200);
+      }
+
       const reply = await getAiReply(text);
       console.log(reply);
       const result = await sendMessage(from, reply);
       console.log("msg send", result);
+
+      if (result.ok) {
+        const outWamid = result.data?.messages?.[0]?.id ?? null;
+        await logMessage({
+          wamid: outWamid,
+          phone: from,
+          role: "assistant",
+          content: reply,
+        });
+      }
+
       return res.status(result.ok ? 200 : result.status).json(result);
     } catch (err) {
       console.error("Failed in /webhook:", err);
