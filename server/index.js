@@ -10,6 +10,7 @@ const router = express.Router();
 
 router.get("/hello", async (req, res) => {
   try {
+    console.log("sent");
     const result = await sendMessage(process.env.PHONE_NUMBER, "Hi Aman");
     return res.status(result.ok ? 200 : result.status).json(result);
   } catch (err) {
@@ -92,7 +93,7 @@ export async function sendMessage(to, text) {
       body: JSON.stringify(payload),
     },
   );
-  
+
   const result = await response.json();
 
   if (!response.ok) {
