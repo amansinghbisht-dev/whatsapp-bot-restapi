@@ -1,5 +1,6 @@
 import express from "express";
 import "dotenv/config";
+import { getAiReply } from "./ai.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -30,10 +31,38 @@ router.get("/webhook", (req, res) => {
   }
 });
 
-router.post("/webhook", (req, res) => {
-  console.log(JSON.stringify(req.body, null, 2));
-  res.sendStatus(200);
+router.post("/webhook", async (req, res) => {
+  // console.log(JSON.stringify(req.body, null, 2));
+  const value = req.body?.entry?.[0]?.changes?.[0]?.value;
+  const message = value?.messages;
+  const text = message?.[0]?.text?.body;
+  const from = message?.[0]?.from;
+
+  console.log("value:", value);
+  console.log("text:", text);
+  if (from == process.env.PHONE_NUMBER) {
+    try {
+      const reply = await getAiReply(text);
+      console.log(reply);
+      const result = await sendMessage(from, reply);
+      console.log("msg send", result);
+      return res.status(result.ok ? 200 : result.status).json(result);
+    } catch (err) {
+      console.error("Failed in /webhook:", err);
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+  return res.sendStatus(200);
 });
+
+export async function reply(to, message) {
+  if (message == "hi") {
+    const result = await sendMessage(to, "hello");
+    if (!result.ok) {
+      console.log(result.status);
+    }
+  }
+}
 
 router.post("/test", (req, res) => {
   res.status(200).json({ ok: true, message: "Test endpoint working" });
@@ -63,17 +92,16 @@ export async function sendMessage(to, text) {
       body: JSON.stringify(payload),
     },
   );
-  console.log("msg send");
-
+  
   const result = await response.json();
-  if (!response.ok) {
-    console.error(`HTTP error! Status: ${response.status}`, result);
-  }
 
   if (!response.ok) {
-    console.error(`HTTP error! Status: ${response.status}`, result);
+    console.error(
+      `HTTP error! at sendmessage func, Status: ${response.status}`,
+      result,
+    );
   } else {
-    console.log("msg accepted by Meta:", result);
+    // console.log("msg accepted by Meta:", result);
   }
 
   return { ok: response.ok, status: response.status, data: result };
@@ -125,3 +153,5 @@ if (!process.env.VERCEL) {
 }
 
 export default app;
+
+// @mentor: can you check my error handing and give me suggestions
