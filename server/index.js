@@ -131,6 +131,39 @@ export async function sendMessage(to, text) {
   return { ok: response.ok, status: response.status, data: result };
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Split a reply on newlines into max 3 short WhatsApp bubbles with 0.5-1.2s pauses.
+ */
+export async function sendBurst(to, text) {
+  const rawLines = (text || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (rawLines.length === 0) return { ok: true, status: 200, results: [] };
+
+  const bubbles = rawLines.length <= 3
+    ? rawLines
+    : [rawLines[0], rawLines[1], rawLines.slice(2).join(" ")];
+
+  const results = [];
+  for (let i = 0; i < bubbles.length; i++) {
+    if (i > 0) {
+      const pauseMs = 500 + Math.floor(Math.random() * 700);
+      await sleep(pauseMs);
+    }
+    const res = await sendMessage(to, bubbles[i]);
+    results.push({ bubble: bubbles[i], ...res });
+    if (!res.ok) {
+      return { ok: false, status: res.status, results };
+    }
+  }
+
+  return { ok: true, status: 200, results };
+}
+
 app.get("/privacy", (req, res) => {
   res.status(200).type("html").send(`<!doctype html>
 <html lang="en">
