@@ -2,6 +2,7 @@ import express from "express";
 import "dotenv/config";
 import { getAiReply } from "./ai.js";
 import { logMessage } from "./db.js";
+import { handleCommand } from "./commands.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,8 +41,6 @@ router.post("/webhook", async (req, res) => {
   const text = msg?.text?.body;
   const from = msg?.from;
 
-  console.log("value:", value);
-  console.log("text:", text);
   if (from == process.env.PHONE_NUMBER && text) {
     try {
       const insertedId = await logMessage({
@@ -55,7 +54,8 @@ router.post("/webhook", async (req, res) => {
         return res.sendStatus(200);
       }
 
-      const reply = await getAiReply(text);
+      const commandReply = await handleCommand(text);
+      const reply = commandReply ?? (await getAiReply(text));
       console.log(reply);
       const result = await sendMessage(from, reply);
       console.log("msg send", result);
