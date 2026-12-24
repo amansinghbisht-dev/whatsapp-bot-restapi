@@ -91,10 +91,15 @@ async function applyMemoryOp(op) {
     return;
   }
 
-  // Default: upsert
+  // Default: upsert (match exact gist or near-similar active memory for the same entity)
   const existing = await sql`
     SELECT id FROM memories
-    WHERE status = 'active' AND LOWER(gist) = LOWER(${gist})
+    WHERE status = 'active'
+      AND (
+        LOWER(gist) = LOWER(${gist})
+        OR (${entityId}::bigint IS NOT NULL AND entity_id = ${entityId} AND similarity(gist, ${gist}) > 0.45)
+      )
+    ORDER BY (LOWER(gist) = LOWER(${gist})) DESC, similarity(gist, ${gist}) DESC
     LIMIT 1
   `;
 
@@ -103,7 +108,8 @@ async function applyMemoryOp(op) {
     const tags = Array.isArray(op.tags) ? op.tags.map(String) : [];
     await sql`
       UPDATE memories
-      SET detail = COALESCE(NULLIF(${(op.detail || "").trim()}, ''), detail),
+      SET gist = ${gist},
+          detail = COALESCE(NULLIF(${(op.detail || "").trim()}, ''), detail),
           data = data || ${JSON.stringify(data)}::jsonb,
           tags = CASE WHEN cardinality(${tags}::text[]) > 0 THEN ${tags} ELSE tags END,
           importance = ${clampImportance(op.importance)},

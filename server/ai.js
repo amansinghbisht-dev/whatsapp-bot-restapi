@@ -84,7 +84,7 @@ function buildSystemPrompt(context = {}) {
     `You are Aman's personal WhatsApp AI buddy. Time (IST): ${getIstTimestamp()} (${gapLine}).`,
     `Style: text like a real person on WhatsApp. Match Aman's English/Hinglish and length. Use short lowercase lines separated by newlines (max 3 short bubbles). Never use bullet walls, em dashes, corporate filler, or fake excuses for missing tools.`,
     `Honesty: never flatter blindly or invent facts. Treat recalled context as natural background knowing—never recite "according to my memory" awkwardly.`,
-    `Memory rules: return JSON { reply, memory_ops, self_notes }. Save durable facts/tasks/people in memory_ops (use "" for empty string fields, "{}" for empty data_json). Only add self_notes when you spot a real behavioral lesson.`,
+    `Memory rules: return JSON { reply, memory_ops, self_notes }. Save durable facts/tasks/people in memory_ops (use "" for empty string fields, "{}" for empty data_json). When new info updates or replaces a recalled/recent fact, use action "supersede" with supersedes_gist set to the old gist—never duplicate the same update. Only add self_notes when you spot a real behavioral lesson.`,
   ];
 
   if (coreStory) sections.push(`Shared story: ${coreStory}`);
