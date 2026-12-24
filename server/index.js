@@ -3,6 +3,8 @@ import "dotenv/config";
 import { getAiReply } from "./ai.js";
 import { logMessage } from "./db.js";
 import { handleCommand } from "./commands.js";
+import { buildRecallContext } from "./recall.js";
+import { applyTurnEffects } from "./memoryOps.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -55,22 +57,42 @@ router.post("/webhook", async (req, res) => {
       }
 
       const commandReply = await handleCommand(text);
-      const reply = commandReply ?? (await getAiReply(text));
-      console.log(reply);
-      const result = await sendMessage(from, reply);
-      console.log("msg send", result);
+      if (commandReply !== null) {
+        const result = await sendMessage(from, commandReply);
+        if (result.ok) {
+          await logMessage({
+            wamid: result.data?.messages?.[0]?.id ?? null,
+            phone: from,
+            role: "assistant",
+            content: commandReply,
+          });
+        }
+        return res.status(result.ok ? 200 : result.status).json(result);
+      }
 
-      if (result.ok) {
-        const outWamid = result.data?.messages?.[0]?.id ?? null;
+      const context = await buildRecallContext({ phone: from, text });
+      const turn = await getAiReply({ text, context });
+      console.log("AI turn:", turn);
+
+      const [burst] = await Promise.all([
+        sendBurst(from, turn.reply),
+        applyTurnEffects({
+          memory_ops: turn.memory_ops,
+          self_notes: turn.self_notes,
+        }),
+      ]);
+
+      if (burst.ok) {
+        const outWamid = burst.results?.[0]?.data?.messages?.[0]?.id ?? null;
         await logMessage({
           wamid: outWamid,
           phone: from,
           role: "assistant",
-          content: reply,
+          content: turn.reply,
         });
       }
 
-      return res.status(result.ok ? 200 : result.status).json(result);
+      return res.status(burst.ok ? 200 : burst.status).json(burst);
     } catch (err) {
       console.error("Failed in /webhook:", err);
       return res.status(500).json({ ok: false, error: err.message });
