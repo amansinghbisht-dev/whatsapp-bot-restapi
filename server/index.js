@@ -56,7 +56,7 @@ router.post("/webhook", async (req, res) => {
         return res.sendStatus(200);
       }
 
-      const commandReply = await handleCommand(text);
+      const commandReply = await handleCommand(text, from);
       if (commandReply !== null) {
         const result = await sendMessage(from, commandReply);
         if (result.ok) {

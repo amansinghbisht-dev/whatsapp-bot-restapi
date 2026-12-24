@@ -1,10 +1,11 @@
 import { sql } from "./db.js";
+import { runDigest, runReflect } from "./maintenance.js";
 
 /**
  * Handle zero-token manual audit commands (/who, /find, /mem, /story, /mind, /forget).
  * Returns a reply string if text is a known command, or null for normal chat messages.
  */
-export async function handleCommand(text) {
+export async function handleCommand(text, phone) {
   const trimmed = text?.trim() || "";
   if (!trimmed.startsWith("/")) return null;
 
@@ -18,6 +19,8 @@ export async function handleCommand(text) {
   if (cmd === "/story") return cmdStory();
   if (cmd === "/mind") return cmdMind();
   if (cmd === "/forget") return cmdForget(arg);
+  if (cmd === "/digest") return runDigest(phone);
+  if (cmd === "/reflect") return runReflect(phone);
 
   return null;
 }
