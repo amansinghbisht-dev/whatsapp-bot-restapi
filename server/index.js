@@ -3,7 +3,7 @@ import "dotenv/config";
 import { getAiReply } from "./ai.js";
 import { logMessage } from "./db.js";
 import { handleCommand } from "./commands.js";
-import { buildRecallContext } from "./recall.js";
+import { buildRecallContext, isNoiseMessage } from "./recall.js";
 import { applyTurnEffects } from "./memoryOps.js";
 
 const app = express();
@@ -77,7 +77,7 @@ router.post("/webhook", async (req, res) => {
       const [burst] = await Promise.all([
         sendBurst(from, turn.reply),
         applyTurnEffects({
-          memory_ops: turn.memory_ops,
+          memory_ops: isNoiseMessage(text) ? [] : turn.memory_ops,
           self_notes: turn.self_notes,
         }),
       ]);

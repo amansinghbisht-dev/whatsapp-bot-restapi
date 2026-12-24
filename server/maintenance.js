@@ -124,11 +124,12 @@ export async function runDigest(phone) {
   `;
 
   await sql`
-    UPDATE core_story
-    SET story = ${(result.updated_core_story || prevStory).trim()},
-        last_msg_id = ${last.id},
+    INSERT INTO core_story (id, story, last_msg_id, updated_at)
+    VALUES (1, ${(result.updated_core_story || prevStory).trim()}, ${last.id}, NOW())
+    ON CONFLICT (id) DO UPDATE
+    SET story = EXCLUDED.story,
+        last_msg_id = EXCLUDED.last_msg_id,
         updated_at = NOW()
-    WHERE id = 1
   `;
 
   return `digested ${msgs.length} messages into episode: "${result.episode_title}"`;
