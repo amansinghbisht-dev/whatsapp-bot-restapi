@@ -56,6 +56,8 @@ router.post("/webhook", async (req, res) => {
         return res.sendStatus(200);
       }
 
+      await markReadAndTyping(wamid, true);
+
       const commandReply = await handleCommand(text, from);
       if (commandReply !== null) {
         const result = await sendMessage(from, commandReply);
@@ -75,7 +77,7 @@ router.post("/webhook", async (req, res) => {
       console.log("AI turn:", turn);
 
       const [burst] = await Promise.all([
-        sendBurst(from, turn.reply),
+        sendBurst(from, turn.reply, wamid),
         applyTurnEffects({
           memory_ops: isNoiseMessage(text) ? [] : turn.memory_ops,
           self_notes: turn.self_notes,
@@ -155,26 +157,67 @@ export async function sendMessage(to, text) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function typingDelayMs(text) {
+  const base = Math.min(2600, Math.max(600, (text?.length || 0) * 35));
+  return base + Math.floor(Math.random() * 350);
+}
+
 /**
- * Split a reply on newlines into max 3 short WhatsApp bubbles with 0.5-1.2s pauses.
+ * Mark an inbound message as read (blue ticks) and optionally show "typing..." in WhatsApp.
  */
-export async function sendBurst(to, text) {
+export async function markReadAndTyping(wamid, showTyping = true) {
+  if (!wamid) return;
+  try {
+    const payload = {
+      messaging_product: "whatsapp",
+      status: "read",
+      message_id: wamid,
+      ...(showTyping ? { typing_indicator: { type: "text" } } : {}),
+    };
+    const response = await fetch(
+      `https://graph.facebook.com/v25.0/${process.env.PHONE_NUMBER_ID}/messages`,
+      {
+        method: "POST",
+        headers: {
+          "Content-type": "application/json",
+          Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!response.ok) {
+      console.warn("markReadAndTyping failed:", response.status, await response.text());
+    }
+  } catch (err) {
+    console.warn("markReadAndTyping error:", err.message);
+  }
+}
+
+/**
+ * Split a reply on newlines into max 3 short WhatsApp bubbles with
+ * sentence-length-based typing indicators between bubbles.
+ */
+export function splitBubbles(text) {
   const rawLines = (text || "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  if (rawLines.length === 0) return { ok: true, status: 200, results: [] };
-
-  const bubbles = rawLines.length <= 3
+  if (rawLines.length === 0) return [];
+  return rawLines.length <= 3
     ? rawLines
     : [rawLines[0], rawLines[1], rawLines.slice(2).join(" ")];
+}
+
+export async function sendBurst(to, text, replyToWamid = null) {
+  const bubbles = splitBubbles(text);
+  if (bubbles.length === 0) return { ok: true, status: 200, results: [] };
 
   const results = [];
   for (let i = 0; i < bubbles.length; i++) {
     if (i > 0) {
-      const pauseMs = 500 + Math.floor(Math.random() * 700);
-      await sleep(pauseMs);
+      await markReadAndTyping(replyToWamid, true);
+      await sleep(typingDelayMs(bubbles[i]));
     }
     const res = await sendMessage(to, bubbles[i]);
     results.push({ bubble: bubbles[i], ...res });

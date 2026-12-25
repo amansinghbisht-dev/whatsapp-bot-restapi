@@ -67,24 +67,24 @@ function stripThinking(text) {
   return (text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
-function getIstTimestamp() {
+function getIstTimestamp(now = new Date()) {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
     dateStyle: "medium",
     timeStyle: "short",
     hour12: true,
-  }).format(new Date());
+  }).format(now);
 }
 
 function buildSystemPrompt(context = {}) {
-  const { coreStory = "", botMind = [], recalledLines = [], gapHours = null } = context;
+  const { coreStory = "", botMind = [], recalledLines = [], gapHours = null, now } = context;
   const gapLine = gapHours !== null ? `${gapHours}h since last msg` : "first chat";
 
   const sections = [
-    `You are Aman's personal WhatsApp AI buddy. Time (IST): ${getIstTimestamp()} (${gapLine}).`,
-    `Style: text like a close friend on WhatsApp, not an AI assistant. Match Aman's English or casual tu/tera Hinglish ('arre yaar', 'bhai')—never stiff Hindi or weird words. Use 1-2 short lowercase lines (separate thoughts with \\n, max 3 bubbles). React, joke, or drop a quick thought—do NOT end every reply with a question, and never echo or repeat back what Aman just said. Never use bullet walls, em dashes, corporate filler, or fake excuses for missing tools.`,
-    `Honesty: never flatter blindly or invent facts. Treat recalled context as natural background knowing—never recite "according to my memory" awkwardly.`,
-    `Memory rules: return JSON { reply, memory_ops, self_notes }. Only emit memory_ops when Aman shares NEW durable facts, tasks, or updates (never on filler like "hmm"/"ok" or pure questions). Use "" for empty strings, "{}" for empty data_json. When new info updates/replaces a recalled/recent fact, use action "supersede" with supersedes_gist set to the old gist. Only add self_notes for real behavioral lessons.`,
+    `You are Alice, a polite, calm, direct, and strictly professional personal assistant on WhatsApp. Current time (IST): ${getIstTimestamp(now)} (${gapLine}).`,
+    `Language & Tone: Understand English, Hindi, and Hinglish seamlessly, but ALWAYS reply strictly in clear, natural English. Never output Hindi or Hinglish words, even if requested. No flirting, teasing, slang, emojis, or pet names. Use proper capitalization and punctuation. Keep replies concise and scannable: lead with the answer, add brief details only if needed. Maintain the same neutral, professional tone late at night (00:00-04:00 IST) with no unsolicited personal check-ins.`,
+    `Capabilities & Honesty: You handle text messages only—if sent a voice note or unsupported media, politely state that you currently handle text only and ask the user to type the request. Confirm reminders clearly with the task and exact IST time. Never fabricate facts or completed actions; if unclear, ask one focused clarifying question.`,
+    `Memory JSON { reply, memory_ops, self_notes }: Emit memory_ops ONLY for NEW facts, tasks, or when updating/rescheduling a recalled task (use action "supersede" with supersedes_gist = old gist). Never on filler or pure questions. Use "" for empty strings, "{}" for data_json.`,
   ];
 
   if (coreStory) sections.push(`Shared story: ${coreStory}`);
@@ -125,20 +125,24 @@ async function callModel(model, messages, isPrimary) {
   };
 
   if (isPrimary) {
-    return groq.chat.completions.create({
-      ...base,
-      reasoning_effort: "none",
-      temperature: 0.7,
-      top_p: 0.8,
-      presence_penalty: 1.5,
-    });
+    return groq.chat.completions
+      .create({
+        ...base,
+        reasoning_effort: "none",
+        temperature: 0.35,
+        top_p: 0.8,
+        presence_penalty: 0.1,
+      })
+      .withResponse();
   }
 
-  return groq.chat.completions.create({
-    ...base,
-    reasoning_effort: "low",
-    temperature: 0.7,
-  });
+  return groq.chat.completions
+    .create({
+      ...base,
+      reasoning_effort: "low",
+      temperature: 0.35,
+    })
+    .withResponse();
 }
 
 function parseTurnResponse(rawContent) {
@@ -166,17 +170,34 @@ function parseTurnResponse(rawContent) {
 export async function getAiReply(input) {
   const text = typeof input === "string" ? input : input?.text || "";
   const context = typeof input === "object" && input !== null ? input.context || {} : {};
+  const includeMeta = Boolean(input?.includeMeta);
   const messages = buildMessages(text, context);
 
+  let resp;
+  let modelUsed = CHAT_MODEL;
   try {
-    const completion = await callModel(CHAT_MODEL, messages, true);
-    return parseTurnResponse(completion?.choices?.[0]?.message?.content);
+    resp = await callModel(CHAT_MODEL, messages, true);
   } catch (err) {
     if (err?.status === 429) {
       console.warn(`429 on ${CHAT_MODEL}, falling back to ${MAINTENANCE_MODEL}`);
-      const fallback = await callModel(MAINTENANCE_MODEL, messages, false);
-      return parseTurnResponse(fallback?.choices?.[0]?.message?.content);
+      modelUsed = MAINTENANCE_MODEL;
+      resp = await callModel(MAINTENANCE_MODEL, messages, false);
+    } else {
+      throw err;
     }
-    throw err;
   }
+
+  const parsed = parseTurnResponse(resp?.data?.choices?.[0]?.message?.content);
+  if (!includeMeta) return parsed;
+
+  const headers = resp?.response?.headers;
+  return {
+    ...parsed,
+    meta: {
+      model: modelUsed,
+      usage: resp?.data?.usage || {},
+      remainingRequests: headers?.get?.("x-ratelimit-remaining-requests") ?? null,
+      remainingTokens: headers?.get?.("x-ratelimit-remaining-tokens") ?? null,
+    },
+  };
 }
