@@ -19,6 +19,8 @@ export async function handleCommand(text, phone) {
   if (cmd === "/story") return cmdStory();
   if (cmd === "/mind") return cmdMind();
   if (cmd === "/forget") return cmdForget(arg);
+  if (cmd === "/reminders") return cmdReminders(phone);
+  if (cmd === "/done") return cmdDoneReminder(arg, phone);
   if (cmd === "/digest") return runDigest(phone);
   if (cmd === "/reflect") return runReflect(phone);
 
@@ -188,4 +190,48 @@ async function cmdForget(rawId) {
     return `memory #${id} not found or already archived.`;
   }
   return `archived #${rows[0].id}: ${rows[0].gist}`;
+}
+
+async function cmdReminders(phone) {
+  const rows = await sql`
+    SELECT id, title, due_at, importance, sent_stages
+    FROM reminders
+    WHERE phone = ${String(phone)} AND status = 'pending'
+    ORDER BY due_at ASC
+    LIMIT 10
+  `;
+
+  if (rows.length === 0) return "no pending reminders.";
+
+  return rows
+    .map((r) => {
+      const due = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        dateStyle: "short",
+        timeStyle: "short",
+        hour12: true,
+      }).format(new Date(r.due_at));
+      const stages = r.sent_stages?.length ? ` [${r.sent_stages.join(",")}]` : "";
+      return `#${r.id} (${due} IST | P${r.importance})${stages} ${r.title}`;
+    })
+    .join("\n");
+}
+
+async function cmdDoneReminder(rawId, phone) {
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return "usage: /done <reminder_id>";
+  }
+
+  const rows = await sql`
+    UPDATE reminders
+    SET status = 'done', updated_at = NOW()
+    WHERE id = ${id} AND phone = ${String(phone)} AND status = 'pending'
+    RETURNING id, title
+  `;
+
+  if (rows.length === 0) {
+    return `pending reminder #${id} not found.`;
+  }
+  return `marked reminder #${rows[0].id} done: ${rows[0].title}`;
 }

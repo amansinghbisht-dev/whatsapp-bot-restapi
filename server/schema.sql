@@ -113,3 +113,21 @@ CREATE TABLE IF NOT EXISTS bot_mind (
 
 CREATE INDEX IF NOT EXISTS idx_bot_mind_active
   ON bot_mind (active, kind, created_at DESC);
+
+-- 7. Scheduled reminders with stage tracking (morning, 1h, 15m, due)
+CREATE TABLE IF NOT EXISTS reminders (
+  id BIGSERIAL PRIMARY KEY,
+  phone TEXT NOT NULL,
+  title TEXT NOT NULL,
+  due_at TIMESTAMPTZ NOT NULL,
+  importance SMALLINT NOT NULL DEFAULT 3 CHECK (importance BETWEEN 1 AND 5),
+  sent_stages TEXT[] NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'done', 'cancelled')),
+  memory_id BIGINT REFERENCES memories(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reminders_pending_due
+  ON reminders (status, due_at);

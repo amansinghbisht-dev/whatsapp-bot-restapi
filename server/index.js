@@ -5,6 +5,8 @@ import { logMessage } from "./db.js";
 import { handleCommand } from "./commands.js";
 import { buildRecallContext, isNoiseMessage } from "./recall.js";
 import { applyTurnEffects } from "./memoryOps.js";
+import { applyReminderOps, processDueReminders } from "./reminders.js";
+import dashboardRouter, { extractAuthToken } from "./dashboard.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -43,16 +45,31 @@ router.post("/webhook", async (req, res) => {
   const text = msg?.text?.body;
   const from = msg?.from;
 
-  if (from == process.env.PHONE_NUMBER && text) {
+  if (from == process.env.PHONE_NUMBER && msg) {
     try {
+      const contentToLog = text || `[unsupported media: ${msg.type || "unknown"}]`;
       const insertedId = await logMessage({
         wamid,
         phone: from,
         role: "user",
-        content: text,
+        content: contentToLog,
       });
       if (wamid && !insertedId) {
         console.log("Duplicate wamid skipped:", wamid);
+        return res.sendStatus(200);
+      }
+
+      if (!text) {
+        const notice = "I currently handle text messages only. Please send your request as text.";
+        const result = await sendMessage(from, notice);
+        if (result.ok) {
+          await logMessage({
+            wamid: result.data?.messages?.[0]?.id ?? null,
+            phone: from,
+            role: "assistant",
+            content: notice,
+          });
+        }
         return res.sendStatus(200);
       }
 
@@ -82,6 +99,9 @@ router.post("/webhook", async (req, res) => {
           memory_ops: isNoiseMessage(text) ? [] : turn.memory_ops,
           self_notes: turn.self_notes,
         }),
+        isNoiseMessage(text)
+          ? Promise.resolve()
+          : applyReminderOps(from, turn.reminder_ops),
       ]);
 
       if (burst.ok) {
@@ -97,7 +117,8 @@ router.post("/webhook", async (req, res) => {
       return res.status(burst.ok ? 200 : burst.status).json(burst);
     } catch (err) {
       console.error("Failed in /webhook:", err);
-      return res.status(500).json({ ok: false, error: err.message });
+      // Return 200 so Meta does not endlessly retry a failing webhook payload
+      return res.status(200).json({ ok: false, error: err.message });
     }
   }
   return res.sendStatus(200);
@@ -115,6 +136,54 @@ export async function reply(to, message) {
 router.post("/test", (req, res) => {
   res.status(200).json({ ok: true, message: "Test endpoint working" });
 });
+
+function isAuthorizedCronOrDash(req) {
+  const dashToken = (process.env.DASHBOARD_TOKEN || "").trim();
+  const cronSecret = (process.env.CRON_SECRET || "").trim();
+  if (!dashToken && !cronSecret) return true;
+
+  const provided =
+    extractAuthToken(req) ||
+    String(req.headers["x-cron-secret"] || req.query?.secret || "").trim();
+  return Boolean(
+    (dashToken && provided === dashToken) ||
+    (cronSecret && provided === cronSecret),
+  );
+}
+
+router.all("/reminders/run", async (req, res) => {
+  if (!isAuthorizedCronOrDash(req)) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+
+  try {
+    const result = await processDueReminders({ sendMessageFn: sendMessage });
+    return res.status(200).json({ ok: true, ...result });
+  } catch (err) {
+    console.error("Failed in /reminders/run:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.all("/reminders/test", async (req, res) => {
+  if (!isAuthorizedCronOrDash(req)) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+
+  try {
+    const phone = process.env.PHONE_NUMBER;
+    if (!phone) {
+      return res.status(400).json({ ok: false, error: "PHONE_NUMBER is not configured" });
+    }
+    const result = await sendMessage(phone, "Cron verified");
+    return res.status(result.ok ? 200 : result.status).json(result);
+  } catch (err) {
+    console.error("Failed in /reminders/test:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.use("/dashboard", dashboardRouter);
 
 // Mount routes at both root and /api so local and Vercel rewrites work identically
 app.use("/", router);

@@ -9,7 +9,7 @@ const MAINTENANCE_MODEL = process.env.MAINTENANCE_MODEL || "openai/gpt-oss-120b"
 const TURN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "memory_ops", "self_notes"],
+  required: ["reply", "memory_ops", "reminder_ops", "self_notes"],
   properties: {
     reply: { type: "string" },
     memory_ops: {
@@ -44,6 +44,20 @@ const TURN_SCHEMA = {
           entity_name: { type: "string" },
           entity_type: { type: "string" },
           supersedes_gist: { type: "string" },
+        },
+      },
+    },
+    reminder_ops: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["action", "title", "due_at_iso", "importance"],
+        properties: {
+          action: { type: "string", enum: ["create", "complete", "cancel"] },
+          title: { type: "string" },
+          due_at_iso: { type: "string" },
+          importance: { type: "integer" },
         },
       },
     },
@@ -84,7 +98,7 @@ function buildSystemPrompt(context = {}) {
     `You are Alice, a polite, calm, direct, and strictly professional personal assistant on WhatsApp. Current time (IST): ${getIstTimestamp(now)} (${gapLine}).`,
     `Language & Tone: Understand English, Hindi, and Hinglish seamlessly, but ALWAYS reply strictly in clear, natural English. Never output Hindi or Hinglish words, even if requested. No flirting, teasing, slang, emojis, or pet names. Use proper capitalization and punctuation. Keep replies concise and scannable: lead with the answer, add brief details only if needed. Maintain the same neutral, professional tone late at night (00:00-04:00 IST) with no unsolicited personal check-ins.`,
     `Capabilities & Honesty: You handle text messages only—if sent a voice note or unsupported media, politely state that you currently handle text only and ask the user to type the request. Confirm reminders clearly with the task and exact IST time. Never fabricate facts or completed actions; if unclear, ask one focused clarifying question.`,
-    `Memory JSON { reply, memory_ops, self_notes }: Emit memory_ops ONLY for NEW facts, tasks, or when updating/rescheduling a recalled task (use action "supersede" with supersedes_gist = old gist). Never on filler or pure questions. Use "" for empty strings, "{}" for data_json.`,
+    `Memory & Reminder JSON { reply, memory_ops, reminder_ops, self_notes }: Emit memory_ops ONLY for NEW facts, tasks, or when updating/rescheduling a recalled task (use action "supersede" with supersedes_gist = old gist). Emit reminder_ops ONLY when scheduling a timed reminder (action "create" with due_at_iso in ISO-8601 +05:30 IST, e.g. 2026-12-27T09:00:00+05:30) or completing/cancelling one (due_at_iso ""). Never on filler or pure questions. Use "" for empty strings, "{}" for data_json.`,
   ];
 
   if (coreStory) sections.push(`Shared story: ${coreStory}`);
@@ -152,12 +166,14 @@ function parseTurnResponse(rawContent) {
     return {
       reply: stripThinking(parsed.reply) || "hmm, something glitched—say that again?",
       memory_ops: Array.isArray(parsed.memory_ops) ? parsed.memory_ops : [],
+      reminder_ops: Array.isArray(parsed.reminder_ops) ? parsed.reminder_ops : [],
       self_notes: Array.isArray(parsed.self_notes) ? parsed.self_notes : [],
     };
   } catch {
     return {
       reply: cleaned || "hmm, something glitched—say that again?",
       memory_ops: [],
+      reminder_ops: [],
       self_notes: [],
     };
   }
